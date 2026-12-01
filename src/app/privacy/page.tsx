@@ -16,11 +16,15 @@ const sections = [
   },
   {
     title: "Documents",
-    body: "Uploaded PDF and DOCX files are validated, stored outside the public site with restrictive file permissions, and never served directly. Each file is linked only to its session and is deleted when that session expires or is cleared.",
+    body: "Uploaded PDF and DOCX files are validated and converted to text in memory. The original file is not retained. Extracted text is kept only in the temporary session store, linked to the session, and deleted when that session expires or is cleared. Files are never served directly.",
   },
   {
     title: "AI processing",
     body: "Extracted text and the information you enter are sent from the server to a configured AI provider to produce the requested analysis. API keys are never exposed in the browser. Full document contents are not written to application logs.",
+  },
+  {
+    title: "AI provider data use",
+    body: "The AI provider is chosen by whoever deploys this site. Free tiers can have different data policies: Google states that content sent to its free Gemini tier may be used to improve its products, while its paid tier is not. If your document contains sensitive information, confirm which provider and tier this deployment uses before uploading.",
   },
   {
     title: "Results",
@@ -48,7 +52,7 @@ export default function PrivacyPage() {
         <Container className="max-w-4xl">
           <p className="mono text-primary">Privacy</p>
           <h1 className="mt-4 text-4xl leading-tight sm:text-5xl">Your information, accounted for.</h1>
-          <p className="mt-4 text-sm text-muted">Last updated: 29 November 2026</p>
+          <p className="mt-4 text-sm text-muted">Last updated: 1 December 2026</p>
           <div className="mt-12 border-t border-border">
             {sections.map((section, index) => (
               <section key={section.title} className="grid gap-3 border-b border-border py-6 sm:grid-cols-[80px_1fr]">

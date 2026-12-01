@@ -11,7 +11,7 @@ import { consumeUsage, releaseUsage } from "@/lib/anonymous/usage";
 import type { AnalysisResult, StoredMessage } from "@/lib/anonymous/types";
 import { addAnalysis } from "@/lib/anonymous/actions";
 import { apiError } from "@/lib/api-response";
-import { AiProviderError, PROMPT_VERSION, streamChat } from "@/lib/ai/openai";
+import { AiProviderError, PROMPT_VERSION, configuredModel, streamChat } from "@/lib/ai/openai";
 import { careerMessages } from "@/lib/ai/prompts";
 import { sseEvent } from "@/lib/ai/sse";
 import { careerGuidanceSchema } from "@/lib/validation";
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
           id: randomUUID(),
           tool: "career_guidance",
           result: { text: answer } as AnalysisResult,
-          model: process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini",
+          model: configuredModel() ?? "unknown",
           promptVersion: PROMPT_VERSION,
           createdAt,
         });

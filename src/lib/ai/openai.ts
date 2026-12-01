@@ -5,23 +5,29 @@ import type { ZodType } from "zod";
 export const PROMPT_VERSION = "applaii-anonymous-ai-v1";
 const OPENAI_BASE_URL = "https://api.openai.com/v1";
 const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
+const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
 const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+type ProviderKind = "openai" | "groq" | "gemini" | "compatible";
 
 type ProviderConfig = {
   apiKey: string;
   baseUrl: string;
   model: string;
+  kind: ProviderKind;
 };
 
 /**
- * Resolve the configured provider. OpenAI stays the default; a Groq key alone
- * selects Groq's OpenAI-compatible endpoint, and AI_* variables override either.
+ * Resolve the configured provider. All providers use the OpenAI Chat Completions
+ * format. An explicit AI_API_KEY wins, then OpenAI, then Gemini, then Groq.
  */
 function providerConfig(): ProviderConfig | null {
-  const openaiKey = process.env.OPENAI_API_KEY?.trim();
-  const groqKey = process.env.GROQ_API_KEY?.trim();
   const genericKey = process.env.AI_API_KEY?.trim();
+  const openaiKey = process.env.OPENAI_API_KEY?.trim();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
+  const groqKey = process.env.GROQ_API_KEY?.trim();
   const baseOverride = process.env.AI_BASE_URL?.trim();
   const modelOverride = process.env.AI_MODEL?.trim() || process.env.OPENAI_MODEL?.trim();
 
@@ -30,6 +36,7 @@ function providerConfig(): ProviderConfig | null {
       apiKey: genericKey,
       baseUrl: baseOverride || OPENAI_BASE_URL,
       model: modelOverride || DEFAULT_OPENAI_MODEL,
+      kind: "compatible",
     };
   }
   if (openaiKey) {
@@ -37,6 +44,15 @@ function providerConfig(): ProviderConfig | null {
       apiKey: openaiKey,
       baseUrl: baseOverride || OPENAI_BASE_URL,
       model: modelOverride || DEFAULT_OPENAI_MODEL,
+      kind: "openai",
+    };
+  }
+  if (geminiKey) {
+    return {
+      apiKey: geminiKey,
+      baseUrl: baseOverride || GEMINI_BASE_URL,
+      model: modelOverride || DEFAULT_GEMINI_MODEL,
+      kind: "gemini",
     };
   }
   if (groqKey) {
@@ -44,9 +60,27 @@ function providerConfig(): ProviderConfig | null {
       apiKey: groqKey,
       baseUrl: baseOverride || GROQ_BASE_URL,
       model: modelOverride || DEFAULT_GROQ_MODEL,
+      kind: "groq",
     };
   }
   return null;
+}
+
+/** The model recorded with stored analyses, or null when nothing is configured. */
+export function configuredModel() {
+  return providerConfig()?.model ?? null;
+}
+
+/** Google's schema translation rejects JSON Schema keywords it does not model. */
+function withoutUnsupportedKeywords(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutUnsupportedKeywords);
+  if (!value || typeof value !== "object") return value;
+  const result: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    if (key === "additionalProperties") continue;
+    result[key] = withoutUnsupportedKeywords(child);
+  }
+  return result;
 }
 
 function endpoint(baseUrl: string) {
@@ -112,21 +146,61 @@ async function chatRequest(
   return response;
 }
 
-export async function structuredChat<T>(args: {
+type StructuredArgs<T> = {
   name: string;
   schema: Record<string, unknown>;
   parser: ZodType<T>;
   messages: ChatMessage[];
   signal?: AbortSignal;
-}): Promise<{ data: T; model: string }> {
+};
+
+function parseJsonContent(content: string): unknown {
+  const trimmed = content.trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+  return JSON.parse(fenced ? fenced[1] : trimmed);
+}
+
+function schemaRejected(error: unknown) {
+  return (
+    error instanceof AiProviderError &&
+    (error.status === 400 || error.status === 422) &&
+    /response.?format|json.?schema|schema|structured/i.test(error.message)
+  );
+}
+
+async function requestStructured<T>(
+  args: StructuredArgs<T>,
+  mode: "json_schema" | "json_object",
+): Promise<{ data: T; model: string }> {
+  const config = providerConfig();
+  if (!config) throw new AiProviderError("The AI provider is not configured.", 503);
+
+  const schema =
+    config.kind === "gemini" ? withoutUnsupportedKeywords(args.schema) : args.schema;
+  const messages =
+    mode === "json_object"
+      ? [
+          {
+            role: "system" as const,
+            content:
+              "Return only a single JSON object matching this JSON Schema. Do not wrap it in Markdown or add commentary. " +
+              JSON.stringify(schema),
+          },
+          ...args.messages,
+        ]
+      : args.messages;
+
   const response = await chatRequest(
     {
-      messages: args.messages,
+      messages,
       temperature: 0.2,
-      response_format: {
-        type: "json_schema",
-        json_schema: { name: args.name, strict: true, schema: args.schema },
-      },
+      response_format:
+        mode === "json_schema"
+          ? {
+              type: "json_schema",
+              json_schema: { name: args.name, strict: true, schema },
+            }
+          : { type: "json_object" },
     },
     args.signal,
   );
@@ -139,7 +213,7 @@ export async function structuredChat<T>(args: {
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(content);
+    parsed = parseJsonContent(content);
   } catch {
     throw new AiProviderError("The AI provider did not return valid JSON.");
   }
@@ -148,7 +222,20 @@ export async function structuredChat<T>(args: {
   if (!result.success) {
     throw new AiProviderError("The AI response did not match the expected structure.");
   }
-  return { data: result.data, model: providerConfig()?.model ?? "unknown" };
+  return { data: result.data, model: config.model };
+}
+
+export async function structuredChat<T>(
+  args: StructuredArgs<T>,
+): Promise<{ data: T; model: string }> {
+  try {
+    return await requestStructured(args, "json_schema");
+  } catch (error) {
+    // Some compatible providers accept only JSON mode. Retry once with the
+    // schema embedded in the prompt; Zod still validates the shape.
+    if (!schemaRejected(error)) throw error;
+    return requestStructured(args, "json_object");
+  }
 }
 
 /** Yield provider text deltas as they arrive. Nothing is invented locally. */

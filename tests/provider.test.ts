@@ -4,6 +4,8 @@ import { z } from "zod";
 const ENV_KEYS = [
   "OPENAI_API_KEY",
   "GROQ_API_KEY",
+  "GEMINI_API_KEY",
+  "GOOGLE_API_KEY",
   "AI_API_KEY",
   "AI_BASE_URL",
   "AI_MODEL",
@@ -88,6 +90,7 @@ describe("AI provider resolution", () => {
 
   it("keeps OpenAI as the default when an OpenAI key is present", async () => {
     process.env.OPENAI_API_KEY = "sk_test";
+    process.env.GEMINI_API_KEY = "AIza_test";
     process.env.GROQ_API_KEY = "gsk_test";
     await load();
 
@@ -101,6 +104,91 @@ describe("AI provider resolution", () => {
     expect(requests[0]?.url).toBe("https://api.openai.com/v1/chat/completions");
     expect(requests[0]?.headers.Authorization).toBe("Bearer sk_test");
     expect(requests[0]?.body.model).toBe("gpt-4o-mini");
+  });
+
+  it("uses Gemini when only a Gemini key is present", async () => {
+    process.env.GEMINI_API_KEY = "AIza_test";
+    const { isAiConfigured, configuredModel } = await load();
+    expect(isAiConfigured()).toBe(true);
+
+    const result = await ai.structuredChat({
+      name: "probe",
+      schema,
+      parser,
+      messages: [{ role: "user", content: "hi" }],
+    });
+
+    expect(requests[0]?.url).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    );
+    expect(requests[0]?.headers.Authorization).toBe("Bearer AIza_test");
+    expect(requests[0]?.body.model).toBe("gemini-3.5-flash-lite");
+    expect(result).toEqual({ data: { ok: true }, model: "gemini-3.5-flash-lite" });
+    expect(configuredModel()).toBe("gemini-3.5-flash-lite");
+    // Gemini's schema translation rejects additionalProperties.
+    expect(JSON.stringify(requests[0]?.body.response_format)).not.toContain(
+      "additionalProperties",
+    );
+  });
+
+  it("prefers Gemini over Groq when both keys are present", async () => {
+    process.env.GEMINI_API_KEY = "AIza_test";
+    process.env.GROQ_API_KEY = "gsk_test";
+    await load();
+
+    await ai.structuredChat({
+      name: "probe",
+      schema,
+      parser,
+      messages: [{ role: "user", content: "hi" }],
+    });
+
+    expect(requests[0]?.url).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    );
+  });
+
+  it("retries in JSON mode when a provider rejects a strict schema", async () => {
+    process.env.GEMINI_API_KEY = "AIza_test";
+    await load();
+
+    vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({
+        url: String(url),
+        headers: init?.headers as Record<string, string>,
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      });
+      if (requests.length === 1) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ error: { message: "response_format json_schema is not supported" } }),
+            { status: 400 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '```json\n{"ok":true}\n```' } }],
+          }),
+          { status: 200 },
+        ),
+      );
+    });
+
+    const result = await ai.structuredChat({
+      name: "probe",
+      schema,
+      parser,
+      messages: [{ role: "user", content: "hi" }],
+    });
+
+    expect(result.data).toEqual({ ok: true });
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.body.response_format).toEqual({ type: "json_object" });
+    const retryMessages = requests[1]?.body.messages as Array<{ role: string; content: string }>;
+    expect(retryMessages[0]?.role).toBe("system");
+    expect(retryMessages[0]?.content).toContain("JSON Schema");
   });
 
   it("honours a model override and a custom compatible endpoint", async () => {
