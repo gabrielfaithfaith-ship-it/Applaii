@@ -171,8 +171,18 @@ type StructuredArgs<T> = {
 
 function parseJsonContent(content: string): unknown {
   const trimmed = content.trim();
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
-  return JSON.parse(fenced ? fenced[1] : trimmed);
+  const fenced = /```(?:json)?\s*([\s\S]*?)\s*```/i.exec(trimmed);
+  const candidate = (fenced ? fenced[1] : trimmed).trim();
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    // Some models wrap JSON in a sentence. Take the outermost object instead of
+    // giving up, but never invent a payload if no object is present.
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start === -1 || end <= start) throw new Error("No JSON object found.");
+    return JSON.parse(candidate.slice(start, end + 1));
+  }
 }
 
 function schemaRejected(error: unknown) {
@@ -180,6 +190,14 @@ function schemaRejected(error: unknown) {
     error instanceof AiProviderError &&
     (error.status === 400 || error.status === 422) &&
     /response.?format|json.?schema|schema|structured/i.test(error.message)
+  );
+}
+
+/** A 200 response that is not usable JSON still deserves the next fallback. */
+function unusableOutput(error: unknown) {
+  return (
+    error instanceof AiProviderError &&
+    /not return valid JSON|expected structure|returned an empty response/i.test(error.message)
   );
 }
 
@@ -257,10 +275,10 @@ export async function structuredChat<T>(
       return await requestStructured(args, mode);
     } catch (error) {
       // Some compatible providers accept only JSON mode, and a few reject
-      // response_format entirely. Fall back one step at a time; Zod still
-      // validates whatever comes back.
+      // response_format entirely or answer with prose. Fall back one step at a
+      // time; Zod still validates whatever comes back.
       const last = index === modes.length - 1;
-      if (last || !schemaRejected(error)) throw error;
+      if (last || !(schemaRejected(error) || unusableOutput(error))) throw error;
     }
   }
   throw new AiProviderError("The AI provider did not accept a structured request.");

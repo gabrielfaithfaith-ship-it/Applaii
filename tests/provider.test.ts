@@ -215,6 +215,48 @@ describe("AI provider resolution", () => {
     expect(retryMessages[0]?.content).toContain("JSON Schema");
   });
 
+  it("steps down when a provider answers 200 with prose instead of JSON", async () => {
+    process.env.GROQ_API_KEY = "gsk_test";
+    await load();
+
+    vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({
+        url: String(url),
+        headers: init?.headers as Record<string, string>,
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      });
+      if (requests.length === 1) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              choices: [{ message: { content: "Sure! Here is the analysis you asked for." } }],
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: 'Result: {"ok": true} — done.' } }],
+          }),
+          { status: 200 },
+        ),
+      );
+    });
+
+    const result = await ai.structuredChat({
+      name: "probe",
+      schema,
+      parser,
+      messages: [{ role: "user", content: "hi" }],
+    });
+
+    expect(result.data).toEqual({ ok: true });
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.body.response_format).toEqual({ type: "json_object" });
+  });
+
   it("drops response_format entirely when a provider rejects JSON mode too", async () => {
     process.env.CLOUDFLARE_API_TOKEN = "cf_test";
     process.env.CLOUDFLARE_ACCOUNT_ID = "abc123";
