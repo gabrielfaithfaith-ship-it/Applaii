@@ -6,6 +6,8 @@ const ENV_KEYS = [
   "GROQ_API_KEY",
   "GEMINI_API_KEY",
   "GOOGLE_API_KEY",
+  "CLOUDFLARE_API_TOKEN",
+  "CLOUDFLARE_ACCOUNT_ID",
   "AI_API_KEY",
   "AI_BASE_URL",
   "AI_MODEL",
@@ -148,6 +150,28 @@ describe("AI provider resolution", () => {
     );
   });
 
+  it("uses Cloudflare Workers AI when its token and account id are present", async () => {
+    process.env.CLOUDFLARE_API_TOKEN = "cf_test";
+    process.env.CLOUDFLARE_ACCOUNT_ID = "abc123";
+    const { isAiConfigured, configuredModel } = await load();
+    expect(isAiConfigured()).toBe(true);
+
+    const result = await ai.structuredChat({
+      name: "probe",
+      schema,
+      parser,
+      messages: [{ role: "user", content: "hi" }],
+    });
+
+    expect(requests[0]?.url).toBe(
+      "https://api.cloudflare.com/client/v4/accounts/abc123/ai/v1/chat/completions",
+    );
+    expect(requests[0]?.headers.Authorization).toBe("Bearer cf_test");
+    expect(requests[0]?.body.model).toBe("@cf/openai/gpt-oss-120b");
+    expect(configuredModel()).toBe("@cf/openai/gpt-oss-120b");
+    expect(result).toEqual({ data: { ok: true }, model: "@cf/openai/gpt-oss-120b" });
+  });
+
   it("retries in JSON mode when a provider rejects a strict schema", async () => {
     process.env.GEMINI_API_KEY = "AIza_test";
     await load();
@@ -189,6 +213,46 @@ describe("AI provider resolution", () => {
     const retryMessages = requests[1]?.body.messages as Array<{ role: string; content: string }>;
     expect(retryMessages[0]?.role).toBe("system");
     expect(retryMessages[0]?.content).toContain("JSON Schema");
+  });
+
+  it("drops response_format entirely when a provider rejects JSON mode too", async () => {
+    process.env.CLOUDFLARE_API_TOKEN = "cf_test";
+    process.env.CLOUDFLARE_ACCOUNT_ID = "abc123";
+    await load();
+
+    vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({
+        url: String(url),
+        headers: init?.headers as Record<string, string>,
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      });
+      if (requests.length < 3) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ error: { message: "response_format is not supported by this model" } }),
+            { status: 400 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }), {
+          status: 200,
+        }),
+      );
+    });
+
+    const result = await ai.structuredChat({
+      name: "probe",
+      schema,
+      parser,
+      messages: [{ role: "user", content: "hi" }],
+    });
+
+    expect(result.data).toEqual({ ok: true });
+    expect(requests).toHaveLength(3);
+    expect(requests[2]?.body.response_format).toBeUndefined();
+    const promptMessages = requests[2]?.body.messages as Array<{ role: string; content: string }>;
+    expect(promptMessages[0]?.content).toContain("JSON Schema");
   });
 
   it("honours a model override and a custom compatible endpoint", async () => {

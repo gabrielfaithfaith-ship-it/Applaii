@@ -20,10 +20,19 @@ export function rejectMissingSessionStore() {
 
 export function rejectMissingAiConfig() {
   if (isAiConfigured()) return null;
+  const cloudflareToken = Boolean(process.env.CLOUDFLARE_API_TOKEN?.trim());
+  const cloudflareAccount = Boolean(process.env.CLOUDFLARE_ACCOUNT_ID?.trim());
+  if (cloudflareToken !== cloudflareAccount) {
+    return apiError(
+      503,
+      "unconfigured",
+      "Cloudflare Workers AI needs both CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.",
+    );
+  }
   return apiError(
     503,
     "unconfigured",
-    "AI analysis is not configured yet. Add OPENAI_API_KEY, GEMINI_API_KEY or GROQ_API_KEY to the server environment to use the tools.",
+    "AI analysis is not configured yet. Add a provider key (OPENAI_API_KEY, GEMINI_API_KEY, CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID, or GROQ_API_KEY) to the server environment to use the tools.",
   );
 }
 

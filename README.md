@@ -8,7 +8,7 @@ There is no login, dashboard, checkout, saved profile or “contact us to unlock
 
 `OPENAI_API_KEY`, `GEMINI_API_KEY` or `GROQ_API_KEY` is required for every AI tool. Keys are read only in server-side route handlers and are never exposed to the browser. Without one, the API returns `503 unconfigured` and no document is stored.
 
-The provider layer speaks the OpenAI Chat Completions format. OpenAI is the default; a Gemini key alone selects Google's OpenAI-compatible endpoint and `gemini-3.5-flash-lite`; a Groq key alone selects Groq's free-tier endpoint and `openai/gpt-oss-120b`. `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL` can point the same code at another compatible provider. If a provider rejects strict JSON schemas, the client retries once in JSON mode with the schema in the prompt and still validates the result with Zod.
+The provider layer speaks the OpenAI Chat Completions format. OpenAI is the default; a Gemini key alone selects Google's OpenAI-compatible endpoint and `gemini-3.5-flash-lite`; a Cloudflare token plus account ID selects Workers AI and `@cf/openai/gpt-oss-120b` on its free daily allocation; a Groq key alone selects Groq's free-tier endpoint and `openai/gpt-oss-120b`. `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL` can point the same code at another compatible provider. If a provider rejects strict JSON schemas, the client steps down to JSON mode and then to schema-in-prompt mode, and still validates the result with Zod.
 
 Free tiers have different data policies. Google states that content sent to its free Gemini tier may be used to improve its products, while its paid tier is not. Review the provider's terms before sending personal documents.
 
@@ -42,6 +42,7 @@ Then open `http://localhost:3000/free`.
 | --- | --- | --- |
 | `OPENAI_API_KEY` | One key | OpenAI key; uses `gpt-4o-mini` by default. |
 | `GEMINI_API_KEY` | One key | Google AI Studio key; uses `gemini-3.5-flash-lite` on the free tier by default. |
+| `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | One pair | Workers AI free tier; uses `@cf/openai/gpt-oss-120b` with zero data retention. |
 | `GROQ_API_KEY` | One key | Groq free-tier key; uses `openai/gpt-oss-120b` automatically. |
 | `AI_MODEL` / `OPENAI_MODEL` | No | Model override for the selected provider. |
 | `AI_API_KEY` / `AI_BASE_URL` | No | Another OpenAI-compatible provider. |
@@ -57,7 +58,7 @@ Then open `http://localhost:3000/free`.
 Vercel gives every request an isolated, temporary filesystem, so a shared session store is required there.
 
 1. Import this repository into Vercel and leave the root directory blank.
-2. Add `OPENAI_API_KEY`, `GEMINI_API_KEY` or `GROQ_API_KEY`, plus `NEXT_PUBLIC_SITE_URL`, in the project's environment variables.
+2. Add `OPENAI_API_KEY`, `GEMINI_API_KEY`, `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`, or `GROQ_API_KEY`, plus `NEXT_PUBLIC_SITE_URL`, in the project's environment variables.
 3. Open the project's Marketplace or Storage tab, add **Upstash Redis**, and connect it to the project. The integration injects `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
 4. Redeploy.
 

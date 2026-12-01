@@ -9,8 +9,9 @@ const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai
 const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const DEFAULT_CLOUDFLARE_MODEL = "@cf/openai/gpt-oss-120b";
 
-type ProviderKind = "openai" | "groq" | "gemini" | "compatible";
+type ProviderKind = "openai" | "groq" | "gemini" | "cloudflare" | "compatible";
 
 type ProviderConfig = {
   apiKey: string;
@@ -19,14 +20,20 @@ type ProviderConfig = {
   kind: ProviderKind;
 };
 
+function cloudflareBaseUrl(accountId: string) {
+  return `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/v1`;
+}
+
 /**
  * Resolve the configured provider. All providers use the OpenAI Chat Completions
- * format. An explicit AI_API_KEY wins, then OpenAI, then Gemini, then Groq.
+ * format. An explicit AI_API_KEY wins, then OpenAI, Gemini, Cloudflare and Groq.
  */
 function providerConfig(): ProviderConfig | null {
   const genericKey = process.env.AI_API_KEY?.trim();
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
   const geminiKey = process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
+  const cloudflareToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+  const cloudflareAccount = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const groqKey = process.env.GROQ_API_KEY?.trim();
   const baseOverride = process.env.AI_BASE_URL?.trim();
   const modelOverride = process.env.AI_MODEL?.trim() || process.env.OPENAI_MODEL?.trim();
@@ -53,6 +60,14 @@ function providerConfig(): ProviderConfig | null {
       baseUrl: baseOverride || GEMINI_BASE_URL,
       model: modelOverride || DEFAULT_GEMINI_MODEL,
       kind: "gemini",
+    };
+  }
+  if (cloudflareToken && cloudflareAccount) {
+    return {
+      apiKey: cloudflareToken,
+      baseUrl: baseOverride || cloudflareBaseUrl(cloudflareAccount),
+      model: modelOverride || DEFAULT_CLOUDFLARE_MODEL,
+      kind: "cloudflare",
     };
   }
   if (groqKey) {
@@ -168,9 +183,11 @@ function schemaRejected(error: unknown) {
   );
 }
 
+type StructuredMode = "json_schema" | "json_object" | "prompt";
+
 async function requestStructured<T>(
   args: StructuredArgs<T>,
-  mode: "json_schema" | "json_object",
+  mode: StructuredMode,
 ): Promise<{ data: T; model: string }> {
   const config = providerConfig();
   if (!config) throw new AiProviderError("The AI provider is not configured.", 503);
@@ -178,8 +195,9 @@ async function requestStructured<T>(
   const schema =
     config.kind === "gemini" ? withoutUnsupportedKeywords(args.schema) : args.schema;
   const messages =
-    mode === "json_object"
-      ? [
+    mode === "json_schema"
+      ? args.messages
+      : [
           {
             role: "system" as const,
             content:
@@ -187,20 +205,25 @@ async function requestStructured<T>(
               JSON.stringify(schema),
           },
           ...args.messages,
-        ]
-      : args.messages;
+        ];
+
+  const responseFormat =
+    mode === "json_schema"
+      ? {
+          response_format: {
+            type: "json_schema",
+            json_schema: { name: args.name, strict: true, schema },
+          },
+        }
+      : mode === "json_object"
+        ? { response_format: { type: "json_object" } }
+        : {};
 
   const response = await chatRequest(
     {
       messages,
       temperature: 0.2,
-      response_format:
-        mode === "json_schema"
-          ? {
-              type: "json_schema",
-              json_schema: { name: args.name, strict: true, schema },
-            }
-          : { type: "json_object" },
+      ...responseFormat,
     },
     args.signal,
   );
@@ -228,14 +251,19 @@ async function requestStructured<T>(
 export async function structuredChat<T>(
   args: StructuredArgs<T>,
 ): Promise<{ data: T; model: string }> {
-  try {
-    return await requestStructured(args, "json_schema");
-  } catch (error) {
-    // Some compatible providers accept only JSON mode. Retry once with the
-    // schema embedded in the prompt; Zod still validates the shape.
-    if (!schemaRejected(error)) throw error;
-    return requestStructured(args, "json_object");
+  const modes: StructuredMode[] = ["json_schema", "json_object", "prompt"];
+  for (const [index, mode] of modes.entries()) {
+    try {
+      return await requestStructured(args, mode);
+    } catch (error) {
+      // Some compatible providers accept only JSON mode, and a few reject
+      // response_format entirely. Fall back one step at a time; Zod still
+      // validates whatever comes back.
+      const last = index === modes.length - 1;
+      if (last || !schemaRejected(error)) throw error;
+    }
   }
+  throw new AiProviderError("The AI provider did not accept a structured request.");
 }
 
 /** Yield provider text deltas as they arrive. Nothing is invented locally. */
