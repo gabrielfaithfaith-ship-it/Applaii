@@ -6,7 +6,9 @@ There is no login, dashboard, checkout, saved profile or “contact us to unlock
 
 ## Configuration boundary
 
-`OPENAI_API_KEY` is required for every AI tool. The key is read only in server-side route handlers and is never exposed to the browser. Without it, the API returns `503 unconfigured` and no document is stored.
+`OPENAI_API_KEY` (or `GROQ_API_KEY`) is required for every AI tool. Keys are read only in server-side route handlers and are never exposed to the browser. Without one, the API returns `503 unconfigured` and no document is stored.
+
+The provider layer speaks the OpenAI Chat Completions format. OpenAI is the default; setting only a Groq key selects Groq's free-tier endpoint and `openai/gpt-oss-120b`. `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL` can point the same code at another compatible provider.
 
 Temporary state uses a private store outside `public/`:
 
@@ -26,7 +28,7 @@ Requirements: Node.js 20+ and npm.
 cd applaii
 npm install
 cp .env.example .env.local
-# Add OPENAI_API_KEY to .env.local
+# Add OPENAI_API_KEY or GROQ_API_KEY to .env.local
 npm run dev
 ```
 
@@ -36,8 +38,10 @@ Then open `http://localhost:3000/free`.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | Yes | Server-side calls to the AI provider. |
-| `OPENAI_MODEL` | No | Model override; defaults to `gpt-4o-mini`. |
+| `OPENAI_API_KEY` | One key | OpenAI key; uses `gpt-4o-mini` by default. |
+| `GROQ_API_KEY` | One key | Groq free-tier key; uses `openai/gpt-oss-120b` automatically. |
+| `AI_MODEL` / `OPENAI_MODEL` | No | Model override for the selected provider. |
+| `AI_API_KEY` / `AI_BASE_URL` | No | Another OpenAI-compatible provider. |
 | `APPLAII_DATA_DIR` | No | Private directory for session state when running on one machine. Defaults to OS temp. |
 | `UPSTASH_REDIS_REST_URL` | Serverless | Shared session store. Injected by the Upstash Redis integration. |
 | `UPSTASH_REDIS_REST_TOKEN` | Serverless | Shared session store credential. Injected by the Upstash Redis integration. |
@@ -50,7 +54,7 @@ Then open `http://localhost:3000/free`.
 Vercel gives every request an isolated, temporary filesystem, so a shared session store is required there.
 
 1. Import this repository into Vercel and leave the root directory blank.
-2. Add `OPENAI_API_KEY` and `NEXT_PUBLIC_SITE_URL` in the project's environment variables.
+2. Add `OPENAI_API_KEY` or `GROQ_API_KEY`, plus `NEXT_PUBLIC_SITE_URL`, in the project's environment variables.
 3. Open the project's Marketplace or Storage tab, add **Upstash Redis**, and connect it to the project. The integration injects `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
 4. Redeploy.
 

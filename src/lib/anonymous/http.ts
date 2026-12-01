@@ -23,7 +23,7 @@ export function rejectMissingAiConfig() {
   return apiError(
     503,
     "unconfigured",
-    "AI analysis is not configured yet. Add OPENAI_API_KEY to the server environment to use the tools.",
+    "AI analysis is not configured yet. Add OPENAI_API_KEY or GROQ_API_KEY to the server environment to use the tools.",
   );
 }
 

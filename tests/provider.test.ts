@@ -1,0 +1,122 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+const ENV_KEYS = [
+  "OPENAI_API_KEY",
+  "GROQ_API_KEY",
+  "AI_API_KEY",
+  "AI_BASE_URL",
+  "AI_MODEL",
+  "OPENAI_MODEL",
+] as const;
+
+const saved = new Map<string, string | undefined>();
+for (const key of ENV_KEYS) saved.set(key, process.env[key]);
+
+type Ai = typeof import("@/lib/ai/openai");
+let ai: Ai;
+let requests: Array<{ url: string; headers: Record<string, string>; body: Record<string, unknown> }>;
+
+beforeEach(() => {
+  for (const key of ENV_KEYS) Reflect.deleteProperty(process.env, key);
+  requests = [];
+  vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) => {
+    requests.push({
+      url: String(url),
+      headers: init?.headers as Record<string, string>,
+      body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+    });
+    return Promise.resolve(
+      new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }), {
+        status: 200,
+      }),
+    );
+  });
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+  for (const [key, value] of saved) {
+    if (value === undefined) Reflect.deleteProperty(process.env, key);
+    else process.env[key] = value;
+  }
+});
+
+async function load() {
+  ai = await import("@/lib/ai/openai");
+  return ai;
+}
+
+const parser = z.object({ ok: z.boolean() });
+const schema = {
+  type: "object",
+  additionalProperties: false,
+  properties: { ok: { type: "boolean" } },
+  required: ["ok"],
+};
+
+describe("AI provider resolution", () => {
+  it("fails closed without any configured key", async () => {
+    const { isAiConfigured } = await load();
+    expect(isAiConfigured()).toBe(false);
+    await expect(
+      ai.structuredChat({ name: "probe", schema, parser, messages: [{ role: "user", content: "hi" }] }),
+    ).rejects.toMatchObject({ status: 503 });
+  });
+
+  it("uses Groq when only a Groq key is present", async () => {
+    process.env.GROQ_API_KEY = "gsk_test";
+    const { isAiConfigured } = await load();
+    expect(isAiConfigured()).toBe(true);
+
+    const result = await ai.structuredChat({
+      name: "probe",
+      schema,
+      parser,
+      messages: [{ role: "user", content: "hi" }],
+    });
+
+    expect(requests[0]?.url).toBe("https://api.groq.com/openai/v1/chat/completions");
+    expect(requests[0]?.headers.Authorization).toBe("Bearer gsk_test");
+    expect(requests[0]?.body.model).toBe("openai/gpt-oss-120b");
+    expect(requests[0]?.body.response_format).toMatchObject({
+      type: "json_schema",
+      json_schema: { strict: true },
+    });
+    expect(result).toEqual({ data: { ok: true }, model: "openai/gpt-oss-120b" });
+  });
+
+  it("keeps OpenAI as the default when an OpenAI key is present", async () => {
+    process.env.OPENAI_API_KEY = "sk_test";
+    process.env.GROQ_API_KEY = "gsk_test";
+    await load();
+
+    await ai.structuredChat({
+      name: "probe",
+      schema,
+      parser,
+      messages: [{ role: "user", content: "hi" }],
+    });
+
+    expect(requests[0]?.url).toBe("https://api.openai.com/v1/chat/completions");
+    expect(requests[0]?.headers.Authorization).toBe("Bearer sk_test");
+    expect(requests[0]?.body.model).toBe("gpt-4o-mini");
+  });
+
+  it("honours a model override and a custom compatible endpoint", async () => {
+    process.env.GROQ_API_KEY = "gsk_test";
+    process.env.AI_MODEL = "openai/gpt-oss-20b";
+    process.env.AI_BASE_URL = "https://example.test/v1/";
+    await load();
+
+    await ai.structuredChat({
+      name: "probe",
+      schema,
+      parser,
+      messages: [{ role: "user", content: "hi" }],
+    });
+
+    expect(requests[0]?.url).toBe("https://example.test/v1/chat/completions");
+    expect(requests[0]?.body.model).toBe("openai/gpt-oss-20b");
+  });
+});
