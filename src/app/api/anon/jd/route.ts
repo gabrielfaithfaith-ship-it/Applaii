@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { addAnalysis, findDocument } from "@/lib/anonymous/actions";
-import { rejectCrossOrigin, rejectMissingAiConfig, readJson } from "@/lib/anonymous/http";
+import {
+  rejectCrossOrigin,
+  rejectMissingAiConfig,
+  rejectMissingSessionStore,
+  readJson,
+} from "@/lib/anonymous/http";
 import { resolveSession } from "@/lib/anonymous/session";
 import { consumeUsage, releaseUsage } from "@/lib/anonymous/usage";
 import type { JdAnalysis } from "@/lib/anonymous/types";
@@ -30,7 +35,8 @@ function groundedAnalysis(payload: Payload, cvText: string, jobDescription: stri
 }
 
 export async function POST(request: Request) {
-  const blocked = rejectCrossOrigin(request) ?? rejectMissingAiConfig();
+  const blocked =
+    rejectCrossOrigin(request) ?? rejectMissingSessionStore() ?? rejectMissingAiConfig();
   if (blocked) return blocked;
 
   const input = await readJson(request, jobDescriptionSchema);

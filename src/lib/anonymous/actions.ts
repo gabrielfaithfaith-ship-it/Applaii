@@ -1,6 +1,6 @@
 import "server-only";
 
-import { mutateSession } from "./fs-store";
+import { mutateSession } from "./store";
 import { remainingFor, type AnalysisTool, type Remaining, type StoredAnalysis, type StoredDocument, type StoredMessage } from "./types";
 
 export async function addDocument(tokenHash: string, document: StoredDocument) {
@@ -45,7 +45,6 @@ export async function sessionSnapshot(tokenHash: string) {
       name: document.name,
       mimeType: document.mimeType,
       size: document.size,
-      storageName: document.storageName,
       createdAt: document.createdAt,
       expiresAt: document.expiresAt,
     })),

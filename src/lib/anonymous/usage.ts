@@ -1,6 +1,6 @@
 import "server-only";
 
-import { mutateSession } from "./fs-store";
+import { mutateSession } from "./store";
 import { ANON_LIMITS, remainingFor, type AnonymousState, type Remaining, type ToolId } from "./types";
 
 export type UsageDecision =

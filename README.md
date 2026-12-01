@@ -8,15 +8,15 @@ There is no login, dashboard, checkout, saved profile or “contact us to unlock
 
 `OPENAI_API_KEY` is required for every AI tool. The key is read only in server-side route handlers and is never exposed to the browser. Without it, the API returns `503 unconfigured` and no document is stored.
 
-Temporary state uses a filesystem store outside `public/`:
+Temporary state uses a private store outside `public/`:
 
 - Random session token in an HttpOnly cookie; only its SHA-256 hash is stored.
 - Session data expires after six hours and is deleted on expiry or reset.
-- Uploaded files are written outside the public site with restrictive permissions and are never served directly.
+- Only extracted CV text is retained; the uploaded file bytes are never stored.
 - Per-session usage limits and idempotent request IDs are enforced server-side.
 - Cross-origin mutation checks and strict input/output validation are applied to every AI endpoint.
 
-The filesystem adapter is suitable for a single application instance. A multi-instance deployment needs a shared private store with the same TTL and isolation guarantees.
+Local development uses the filesystem adapter. Serverless platforms get a fresh, isolated filesystem per request, so they use a shared Redis store instead. Without Redis on Vercel every tool fails visibly with `503 unconfigured` rather than pretending to work.
 
 ## Local setup
 
@@ -38,9 +38,24 @@ Then open `http://localhost:3000/free`.
 | --- | --- | --- |
 | `OPENAI_API_KEY` | Yes | Server-side calls to the AI provider. |
 | `OPENAI_MODEL` | No | Model override; defaults to `gpt-4o-mini`. |
-| `APPLAII_DATA_DIR` | No | Private directory for session state and uploads. Defaults to OS temp. |
+| `APPLAII_DATA_DIR` | No | Private directory for session state when running on one machine. Defaults to OS temp. |
+| `UPSTASH_REDIS_REST_URL` | Serverless | Shared session store. Injected by the Upstash Redis integration. |
+| `UPSTASH_REDIS_REST_TOKEN` | Serverless | Shared session store credential. Injected by the Upstash Redis integration. |
+| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Serverless | Alternative names accepted for the same shared store. |
 | `NEXT_PUBLIC_SITE_URL` | No | Public origin for metadata and sitemap URLs. |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | No | Enables the optional contact-page email action; free tools need no contact. |
+
+## Deployment
+
+Vercel gives every request an isolated, temporary filesystem, so a shared session store is required there.
+
+1. Import this repository into Vercel and leave the root directory blank.
+2. Add `OPENAI_API_KEY` and `NEXT_PUBLIC_SITE_URL` in the project's environment variables.
+3. Open the project's Marketplace or Storage tab, add **Upstash Redis**, and connect it to the project. The integration injects `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
+4. Redeploy.
+
+Without step 3 the site still loads, but the tools return a clear `503 unconfigured` storage error instead of losing sessions silently.
+
 
 ## Scripts
 
@@ -56,7 +71,7 @@ Then open `http://localhost:3000/free`.
 
 - `src/app/free/page.tsx` and `src/components/workspace/` — the visitor-facing tool workspace.
 - `src/app/api/anon/` — server-only analysis, chat, reset and state endpoints.
-- `src/lib/anonymous/` — session cookies, filesystem storage, usage limits and shared types.
+- `src/lib/anonymous/` — session cookies, filesystem and Redis storage adapters, usage limits and shared types.
 - `src/lib/ai/` — provider client, prompts, strict schemas, grounding checks and SSE framing.
 - `src/lib/resume/text.ts` — PDF/DOCX validation and text extraction.
 - `src/lib/result-text.ts` — plain-text formatting for copy and download.

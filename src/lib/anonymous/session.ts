@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
-import { createSession, destroySession, loadSession } from "./fs-store";
+import { createSession, destroySession, loadSession } from "./store";
 import { SESSION_TTL_SECONDS, type AnonymousState } from "./types";
 
 const COOKIE_NAME = "applaii_session";

@@ -2,10 +2,20 @@ import type { ZodType } from "zod";
 import { apiError, type ApiErrorCode } from "@/lib/api-response";
 import { isSameOriginRequest } from "@/lib/api-origin";
 import { isAiConfigured } from "@/lib/ai/openai";
+import { isSessionStoreConfigured } from "./store";
 
 export function rejectCrossOrigin(request: Request) {
   if (isSameOriginRequest(request)) return null;
   return apiError(403, "forbidden", "Requests must come from this site.");
+}
+
+export function rejectMissingSessionStore() {
+  if (isSessionStoreConfigured()) return null;
+  return apiError(
+    503,
+    "unconfigured",
+    "Temporary session storage is not configured. Connect a Redis store in the server environment to use the tools.",
+  );
 }
 
 export function rejectMissingAiConfig() {

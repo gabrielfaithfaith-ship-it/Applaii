@@ -9,8 +9,11 @@ import { cvAnalysisMessages } from "@/lib/ai/prompts";
 import { AiProviderError, PROMPT_VERSION, structuredChat } from "@/lib/ai/openai";
 import { groundedOnly } from "@/lib/ai/grounding";
 import { addAnalysis, addDocument } from "@/lib/anonymous/actions";
-import { deleteDocumentBytes, writeDocumentBytes } from "@/lib/anonymous/fs-store";
-import { rejectCrossOrigin, rejectMissingAiConfig } from "@/lib/anonymous/http";
+import {
+  rejectCrossOrigin,
+  rejectMissingAiConfig,
+  rejectMissingSessionStore,
+} from "@/lib/anonymous/http";
 import { resolveSession } from "@/lib/anonymous/session";
 import { consumeUsage, releaseUsage } from "@/lib/anonymous/usage";
 import type { CvAnalysis, StoredAnalysis, StoredDocument } from "@/lib/anonymous/types";
@@ -35,7 +38,8 @@ function groundedAnalysis(payload: CvAnalysisPayload, cvText: string): CvAnalysi
 }
 
 export async function POST(request: Request) {
-  const blocked = rejectCrossOrigin(request) ?? rejectMissingAiConfig();
+  const blocked =
+    rejectCrossOrigin(request) ?? rejectMissingSessionStore() ?? rejectMissingAiConfig();
   if (blocked) return blocked;
 
   let form: FormData;
@@ -87,7 +91,6 @@ export async function POST(request: Request) {
     );
   }
 
-  let storageName: string | null = null;
   try {
     const { data, model } = await structuredChat({
       name: "cv_analysis",
@@ -101,15 +104,12 @@ export async function POST(request: Request) {
     const documentId = randomUUID();
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 6 * 60 * 60 * 1000).toISOString();
-    storageName = `${documentId}.${validation.kind}`;
-    await writeDocumentBytes(storageName, bytes);
 
     const document: StoredDocument = {
       id: documentId,
       name: validation.safeName,
       mimeType: file.type,
       size: file.size,
-      storageName,
       createdAt: now.toISOString(),
       expiresAt,
       text: cvText,
@@ -135,9 +135,6 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     await releaseUsage(tokenHash, requestId).catch(() => undefined);
-    if (storageName) {
-      await deleteDocumentBytes(storageName).catch(() => undefined);
-    }
     if (error instanceof AiProviderError) {
       return apiError(error.status, "internal_error", error.message);
     }

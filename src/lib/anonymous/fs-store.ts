@@ -4,18 +4,13 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {
-  SESSION_TTL_SECONDS,
-  type AnonymousState,
-  type StoredDocument,
-} from "./types";
+import { SESSION_TTL_SECONDS, type AnonymousState } from "./types";
 
 const root = path.resolve(
   /* turbopackIgnore: true */
   process.env.APPLAII_DATA_DIR ?? path.join(os.tmpdir(), "applaii-anonymous"),
 );
 const sessionsDir = path.join(root, "sessions");
-const documentsDir = path.join(root, "documents");
 
 const locks = new Map<string, Promise<void>>();
 
@@ -37,15 +32,10 @@ async function withLock<T>(key: string, task: () => Promise<T>): Promise<T> {
 
 async function ensureDirs() {
   await mkdir(sessionsDir, { recursive: true, mode: 0o700 });
-  await mkdir(documentsDir, { recursive: true, mode: 0o700 });
 }
 
 function statePath(tokenHash: string) {
   return path.join(sessionsDir, `${tokenHash}.json`);
-}
-
-function documentPath(storageName: string) {
-  return path.join(documentsDir, storageName);
 }
 
 async function readState(tokenHash: string): Promise<AnonymousState | null> {
@@ -65,12 +55,11 @@ async function readState(tokenHash: string): Promise<AnonymousState | null> {
       return null;
     }
     if (Date.parse(state.expiresAt) <= Date.now()) {
-      await destroyState(state);
+      await rm(statePath(tokenHash), { force: true }).catch(() => undefined);
       return null;
     }
     return state;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+  } catch {
     return null;
   }
 }
@@ -83,15 +72,6 @@ async function writeState(state: AnonymousState) {
   await rename(temp, target);
 }
 
-async function destroyState(state: AnonymousState) {
-  await Promise.all(
-    state.documents.map((document) =>
-      rm(documentPath(document.storageName), { force: true }).catch(() => undefined),
-    ),
-  );
-  await rm(statePath(state.tokenHash), { force: true }).catch(() => undefined);
-}
-
 async function cleanupExpired() {
   await ensureDirs();
   const files = await readdir(sessionsDir);
@@ -100,10 +80,14 @@ async function cleanupExpired() {
       .filter((file) => file.endsWith(".json"))
       .map(async (file) => {
         try {
-          const state = JSON.parse(await readFile(path.join(sessionsDir, file), "utf8")) as AnonymousState;
-          if (state && Date.parse(state.expiresAt) <= Date.now()) await destroyState(state);
+          const state = JSON.parse(
+            await readFile(path.join(sessionsDir, file), "utf8"),
+          ) as AnonymousState;
+          if (state && Date.parse(state.expiresAt) <= Date.now()) {
+            await rm(path.join(sessionsDir, file), { force: true }).catch(() => undefined);
+          }
         } catch {
-          // A corrupt session file is ignored; it holds no reachable document bytes.
+          // A corrupt session file is ignored and holds no readable document data.
         }
       }),
   );
@@ -160,30 +144,13 @@ export async function mutateSession<T>(
 
 export async function destroySession(tokenHash: string): Promise<boolean> {
   return withLock(tokenHash, async () => {
-    const state = await readState(tokenHash);
-    if (state) await destroyState(state);
-    return Boolean(state);
+    try {
+      const raw = await readFile(statePath(tokenHash), "utf8");
+      JSON.parse(raw);
+    } catch {
+      return false;
+    }
+    await rm(statePath(tokenHash), { force: true }).catch(() => undefined);
+    return true;
   });
-}
-
-export async function writeDocumentBytes(storageName: string, bytes: Uint8Array) {
-  await ensureDirs();
-  await writeFile(documentPath(storageName), bytes, { mode: 0o600 });
-}
-
-export async function readDocumentBytes(storageName: string) {
-  await ensureDirs();
-  return readFile(documentPath(storageName));
-}
-
-export async function deleteDocumentBytes(storageName: string) {
-  await rm(documentPath(storageName), { force: true });
-}
-
-export function sessionExpiry(state: AnonymousState) {
-  return state.expiresAt;
-}
-
-export function documentForSession(state: AnonymousState, documentId: string) {
-  return state.documents.find((document) => document.id === documentId) as StoredDocument | undefined;
 }

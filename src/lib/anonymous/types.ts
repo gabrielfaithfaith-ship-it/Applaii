@@ -64,7 +64,6 @@ export type StoredDocument = {
   name: string;
   mimeType: string;
   size: number;
-  storageName: string;
   createdAt: string;
   expiresAt: string;
   text: string;

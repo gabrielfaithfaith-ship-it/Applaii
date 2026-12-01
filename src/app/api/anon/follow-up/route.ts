@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { appendMessages, conversation, findDocument, latestAnalysis } from "@/lib/anonymous/actions";
-import { rejectCrossOrigin, rejectMissingAiConfig, readJson } from "@/lib/anonymous/http";
+import {
+  rejectCrossOrigin,
+  rejectMissingAiConfig,
+  rejectMissingSessionStore,
+  readJson,
+} from "@/lib/anonymous/http";
 import { resolveSession } from "@/lib/anonymous/session";
 import { consumeUsage, releaseUsage } from "@/lib/anonymous/usage";
 import type { CvAnalysis, StoredMessage } from "@/lib/anonymous/types";
@@ -13,7 +18,8 @@ import { followUpSchema } from "@/lib/validation";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const blocked = rejectCrossOrigin(request) ?? rejectMissingAiConfig();
+  const blocked =
+    rejectCrossOrigin(request) ?? rejectMissingSessionStore() ?? rejectMissingAiConfig();
   if (blocked) return blocked;
 
   const input = await readJson(request, followUpSchema);
