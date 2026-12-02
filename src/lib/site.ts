@@ -9,7 +9,7 @@ export const siteConfig = {
     positioning: "Understand your experience. Compare a real role. Make a clearer next move.",
     description:
       "Applaii turns your CV and the jobs you are targeting into evidence-based feedback you can read, question and copy.",
-    email: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "hello@applaii.com",
+    email: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "support@applaii.com",
   },
 
   nav: [

@@ -45,7 +45,7 @@ Serverless deployments such as Vercel cannot keep session state on the local fil
 | Live provider errors | Groq free-tier TPM limit returned `429`; the client retried once and the job comparison then succeeded in 4 seconds. A strict-schema refusal and reasoning-truncated JSON were both fixed before this run. |
 | Production deployment `https://applaii.vercel.app` | Upstash Redis connected, `/api/anon/state` returned `200`. Live run against Groq `openai/gpt-oss-120b`: CV upload `200` in 7 s with 6 strengths, 2 weaknesses, 2 ATS findings; streaming follow-up 2,254 characters; job comparison 6 matching and 0 missing; cover letter 164 words with 10 verified citations; career guidance 7,723 characters; state held 1 document, 4 analyses and 4 messages. |
 | Production browser check on `/free` | No console errors, no horizontal overflow at 800 px, correctly labelled file input, reset control round-tripped to the server, Lighthouse accessibility 1.00, best practices 1.00, SEO 1.00. |
-| Custom domain `https://applaii.com` | Apex and `www` verified in Vercel with a valid certificate; `www` returns `308` to the apex. All eight public routes and `/icon.svg` returned `200`. `robots.txt` and `sitemap.xml` serve `https://applaii.com` URLs with no `applaii.vercel.app` references. Contact page renders `hello@applaii.com` and the form. |
+| Custom domain `https://applaii.com` | Apex and `www` verified in Vercel with a valid certificate; `www` returns `308` to the apex. All eight public routes and `/icon.svg` returned `200`. `robots.txt` and `sitemap.xml` serve `https://applaii.com` URLs with no `applaii.vercel.app` references. Contact page renders `support@applaii.com` and the form. |
 
 ## Known limitations
 
