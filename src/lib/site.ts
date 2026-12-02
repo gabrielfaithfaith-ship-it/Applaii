@@ -9,7 +9,7 @@ export const siteConfig = {
     positioning: "Understand your experience. Compare a real role. Make a clearer next move.",
     description:
       "Applaii turns your CV and the jobs you are targeting into evidence-based feedback you can read, question and copy.",
-    email: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "",
+    email: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "hello@applaii.com",
   },
 
   nav: [
@@ -159,7 +159,7 @@ export const siteConfig = {
       {
         question: "Are there paid features?",
         answer:
-          "The core AI tools are free to use directly. Bespoke work with the Applaii team is arranged by email; there is no checkout or subscription.",
+          "The core AI tools are free to use directly. Bespoke work with the Applaii team is arranged by direct contact; there is no checkout or subscription.",
       },
     ],
   },

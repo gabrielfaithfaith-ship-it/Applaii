@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { LogoMark } from "@/components/marketing/logo";
 import { ButtonLink } from "@/components/ui/primitives";
 import { siteConfig } from "@/lib/site";
 
@@ -24,9 +25,9 @@ export function Header() {
         <Link href="/" className="flex items-center gap-2 text-base font-semibold">
           <span
             aria-hidden="true"
-            className="grid size-7 place-items-center rounded-[var(--radius-sm)] bg-primary text-xs font-semibold text-primary-foreground"
+            className="grid size-7 place-items-center rounded-[var(--radius-sm)] bg-primary text-primary-foreground"
           >
-            A
+            <LogoMark className="size-5" />
           </span>
           {siteConfig.brand.name}
         </Link>

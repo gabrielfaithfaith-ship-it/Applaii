@@ -19,8 +19,8 @@ export function ContactForm({ defaultTopic = "General question" }: { defaultTopi
   if (!contactEmail) {
     return (
       <Alert tone="info" title="Direct contact is unavailable">
-        No contact address is configured for this deployment. The free tools do not require
-        contact.
+        No message can be sent from this page at present. The free tools remain open without an
+        account.
       </Alert>
     );
   }

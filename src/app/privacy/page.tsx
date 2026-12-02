@@ -24,7 +24,7 @@ const sections = [
   },
   {
     title: "AI provider data use",
-    body: "The AI provider is chosen by whoever deploys this site. Free tiers can have different data policies: Google states that content sent to its free Gemini tier may be used to improve its products, while its paid tier is not. If your document contains sensitive information, confirm which provider and tier this deployment uses before uploading.",
+    body: "Analysis is produced by a third-party AI provider. Free tiers can have different data policies, and some providers may use submitted content to improve their products. Review the provider's terms before uploading sensitive information.",
   },
   {
     title: "Results",
@@ -40,7 +40,9 @@ const sections = [
   },
   {
     title: "Contact",
-    body: `For privacy questions, email ${siteConfig.brand.email}. This page is a product disclosure, not a substitute for legal review before launch.`,
+    body: siteConfig.brand.email
+      ? `For privacy questions, email ${siteConfig.brand.email}.`
+      : "No account or direct contact is required to use the free tools.",
   },
 ];
 

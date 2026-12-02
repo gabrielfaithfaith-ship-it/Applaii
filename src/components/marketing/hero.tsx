@@ -1,15 +1,20 @@
-import {
-  BriefcaseBusiness,
-  FileText,
-  MessageSquareText,
-  PenLine,
-  ShieldCheck,
-} from "lucide-react";
+import { Quote } from "lucide-react";
 import { Badge, ButtonLink, Container } from "@/components/ui/primitives";
 import { siteConfig } from "@/lib/site";
+import { cn } from "@/lib/utils";
 
-const { hero, steps } = siteConfig;
-const stepIcons = [FileText, MessageSquareText, BriefcaseBusiness, PenLine];
+const { hero } = siteConfig;
+
+const passes = ["CV analysis", "Follow-up", "Job match", "Letter + guidance"];
+
+const reportRows = [
+  { label: "Strengths", kind: "Quoted" },
+  { label: "Weaknesses", kind: "Quoted" },
+  { label: "Missing information", kind: "Advice" },
+  { label: "Vague descriptions", kind: "Quoted" },
+  { label: "ATS concerns", kind: "Quoted" },
+  { label: "Recommendations", kind: "Advice" },
+];
 
 export function Hero() {
   return (
@@ -62,36 +67,61 @@ export function Hero() {
         <div className="enter" style={{ animationDelay: "500ms" }}>
           <div className="surface overflow-hidden bg-background text-foreground">
             <div className="flex items-center justify-between border-b border-border bg-primary-soft px-5 py-3">
-              <span className="mono text-foreground">One session, four tools</span>
-              <Badge tone="accent">No account</Badge>
+              <span className="mono text-foreground">CV analysis</span>
+              <Badge tone="accent">Grounded</Badge>
             </div>
-            <ol className="grid gap-0">
-              {steps.items.slice(0, 4).map((step, index) => {
-                const Icon = stepIcons[index];
-                return (
-                  <li
-                    key={step.title}
-                    className="flex items-start gap-3 border-b border-border px-5 py-3.5 last:border-b-0"
-                  >
-                    <span className="mt-0.5 grid size-7 shrink-0 place-items-center bg-primary text-primary-foreground">
-                      <Icon size={15} aria-hidden="true" />
-                    </span>
-                    <div>
-                      <p className="mono text-primary">
+
+            <div className="grid sm:grid-cols-[8.5rem_minmax(0,1fr)]">
+              <div className="hidden bg-[#171717] p-4 sm:block">
+                <p className="mono text-white/55">Session</p>
+                <ol className="mt-3 grid gap-2.5">
+                  {passes.map((pass, index) => (
+                    <li key={pass} className="flex items-baseline gap-2 text-sm">
+                      <span
+                        className={cn(
+                          "mono",
+                          index === 0 ? "text-primary-light" : "text-white/50",
+                        )}
+                      >
                         {String(index + 1).padStart(2, "0")}
-                      </p>
-                      <p className="mt-0.5 text-sm font-medium">{step.title}</p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-            <div className="flex items-start gap-2 border-t border-border bg-surface px-5 py-4">
-              <ShieldCheck size={15} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
-              <p className="text-xs leading-relaxed text-muted">
-                No sample result is shown here. Outputs are generated only from the documents and
-                details you provide.
-              </p>
+                      </span>
+                      <span className={index === 0 ? "text-white" : "text-white/55"}>
+                        {pass}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div className="p-4 sm:p-5">
+                <p className="mono text-muted">Report sections</p>
+                <ul className="mt-3">
+                  {reportRows.map((row) => (
+                    <li
+                      key={row.label}
+                      className="flex items-center justify-between gap-3 border-t border-border py-2.5"
+                    >
+                      <span className="text-[0.8125rem] text-foreground/85">{row.label}</span>
+                      <span
+                        className={cn(
+                          "mono",
+                          row.kind === "Quoted" ? "text-primary" : "text-muted",
+                        )}
+                      >
+                        {row.kind}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                  <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+                    <Quote size={13} className="text-primary" aria-hidden="true" />
+                    Each quote keeps its source line
+                  </span>
+                  <span className="mono text-[0.6875rem] text-muted">Copy and download</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>

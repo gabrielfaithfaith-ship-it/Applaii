@@ -30,8 +30,8 @@ const sections = [
     body: "Core tools are free to use in a temporary session with per-session limits. Bespoke work with the team is arranged by direct contact. There is no checkout or subscription.",
   },
   {
-    title: "Draft notice",
-    body: "These terms are a product-level disclosure and should be reviewed by qualified counsel before commercial launch.",
+    title: "Changes",
+    body: "These terms may be updated as the service changes. The date above records the latest revision.",
   },
 ];
 
