@@ -50,7 +50,7 @@ Then open `http://localhost:3000/free`.
 | `UPSTASH_REDIS_REST_URL` | Serverless | Shared session store. Injected by the Upstash Redis integration. |
 | `UPSTASH_REDIS_REST_TOKEN` | Serverless | Shared session store credential. Injected by the Upstash Redis integration. |
 | `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Serverless | Alternative names accepted for the same shared store. |
-| `NEXT_PUBLIC_SITE_URL` | No | Public origin for metadata and sitemap URLs. Set to `https://applaii.vercel.app` in production. |
+| `NEXT_PUBLIC_SITE_URL` | No | Public origin for metadata and sitemap URLs. Set to `https://applaii.com` in production. |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | No | Enables the optional contact-page email action; free tools need no contact. |
 
 ## Deployment
