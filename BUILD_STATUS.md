@@ -46,7 +46,7 @@ Serverless deployments such as Vercel cannot keep session state on the local fil
 
 ## Known limitations
 
-- The complete journey was verified locally against Groq `openai/gpt-oss-120b` with the real key. The deployed Vercel instance is not yet verified because the provider key and Redis store have not been added there.
+- The complete journey was verified locally against Groq `openai/gpt-oss-120b` with the real key. `https://applaii.vercel.app` is deployed from this repository with the Groq key and `NEXT_PUBLIC_SITE_URL` set; the live AI journey stays unverified until the shared Redis store is connected, because every tool correctly returns `503 unconfigured` without it.
 - Gemini and Groq support follow their documented OpenAI-compatible endpoints and structured-output behaviour. Groq is verified; Gemini is blocked for the test account. Google's free tier may use submitted content to improve its products, unlike its paid tier.
 - Gemini's free tier returned `403 PERMISSION_DENIED` ("not available for this project") for the test account, so a Cloudflare Workers AI path was added as a card-free alternative. Cloudflare's `gpt-oss-120b` model is documented as zero data retention.
 - Endpoint tests cover guards, validation, grounding, provider routing, the structured-output fallbacks and the rate-limit retry, not live provider content.

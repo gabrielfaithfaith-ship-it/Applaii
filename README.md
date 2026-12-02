@@ -50,7 +50,7 @@ Then open `http://localhost:3000/free`.
 | `UPSTASH_REDIS_REST_URL` | Serverless | Shared session store. Injected by the Upstash Redis integration. |
 | `UPSTASH_REDIS_REST_TOKEN` | Serverless | Shared session store credential. Injected by the Upstash Redis integration. |
 | `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Serverless | Alternative names accepted for the same shared store. |
-| `NEXT_PUBLIC_SITE_URL` | No | Public origin for metadata and sitemap URLs. |
+| `NEXT_PUBLIC_SITE_URL` | No | Public origin for metadata and sitemap URLs. Set to `https://applaii.vercel.app` in production. |
 | `NEXT_PUBLIC_CONTACT_EMAIL` | No | Enables the optional contact-page email action; free tools need no contact. |
 
 ## Deployment
@@ -59,8 +59,8 @@ Vercel gives every request an isolated, temporary filesystem, so a shared sessio
 
 1. Import this repository into Vercel and leave the root directory blank.
 2. Add `OPENAI_API_KEY`, `GEMINI_API_KEY`, `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`, or `GROQ_API_KEY`, plus `NEXT_PUBLIC_SITE_URL`, in the project's environment variables.
-3. Open the project's Marketplace or Storage tab, add **Upstash Redis**, and connect it to the project. The integration injects `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
-4. Redeploy.
+3. Open the project's Marketplace or Storage tab, add **Upstash Redis**, and connect it to the project. The integration injects `KV_REST_API_URL` and `KV_REST_API_TOKEN` (versions of this integration also inject `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`); the app accepts either pair.
+4. Redeploy, then open `/api/anon/state` once. It should return `200` with an empty session instead of `503 unconfigured`.
 
 Without step 3 the site still loads, but the tools return a clear `503 unconfigured` storage error instead of losing sessions silently.
 
