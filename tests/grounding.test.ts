@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { grounded, groundedCoverLetter, groundedOnly, NO_EVIDENCE_SENTENCE } from "@/lib/ai/grounding";
+import { grounded, groundedCoverLetter, groundedOnly, NO_EVIDENCE_SENTENCE, verifiedGrounding } from "@/lib/ai/grounding";
 import { cvAnalysisToText, cvSectionToText } from "@/lib/result-text";
 import type { CvAnalysis } from "@/lib/anonymous/types";
 
@@ -41,6 +41,15 @@ describe("evidence grounding", () => {
       ]),
     ).toBe(true);
     expect(NO_EVIDENCE_SENTENCE).toBe("No supporting evidence in the CV.");
+  });
+
+  it("keeps only cover letter citations that appear verbatim in the source", () => {
+    const kept = verifiedGrounding(cvText, "Requires SQL reporting.", [
+      { claim: "I report with SQL", evidence: "SQL reporting experience" },
+      { claim: "I led ten launches", evidence: "led ten launches" },
+    ]);
+    expect(kept).toHaveLength(1);
+    expect(kept[0]?.evidence).toBe("SQL reporting experience");
   });
 });
 

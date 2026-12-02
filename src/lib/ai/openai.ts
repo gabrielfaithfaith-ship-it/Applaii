@@ -10,6 +10,8 @@ const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_CLOUDFLARE_MODEL = "@cf/openai/gpt-oss-120b";
+/** Enough room for reasoning plus a full structured report. */
+const STRUCTURED_MAX_TOKENS = 4096;
 
 type ProviderKind = "openai" | "groq" | "gemini" | "cloudflare" | "compatible";
 
@@ -138,9 +140,28 @@ async function errorFrom(response: Response) {
   return `The AI provider returned ${response.status}.`;
 }
 
+const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
+const MAX_RETRY_WAIT_MS = 15_000;
+
+/** Respect Retry-After, or the wait the provider states in its message. */
+function retryDelayMs(response: Response, message: string) {
+  const header = Number(response.headers.get("retry-after"));
+  if (Number.isFinite(header) && header > 0) {
+    return Math.min(header * 1000, MAX_RETRY_WAIT_MS);
+  }
+  const stated = /try again in ([\d.]+)\s*s/i.exec(message);
+  if (stated) return Math.min(Math.ceil(Number(stated[1]) * 1000), MAX_RETRY_WAIT_MS);
+  return 2_000;
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function chatRequest(
   body: Record<string, unknown>,
   signal?: AbortSignal,
+  attempt = 0,
 ): Promise<Response> {
   const config = providerConfig();
   if (!config) throw new AiProviderError("The AI provider is not configured.", 503);
@@ -156,7 +177,14 @@ async function chatRequest(
     cache: "no-store",
   });
   if (!response.ok) {
-    throw new AiProviderError(await errorFrom(response), response.status);
+    const message = await errorFrom(response);
+    // Free tiers throttle aggressively. One short, bounded retry keeps a
+    // transient limit from discarding work the user already waited for.
+    if (attempt === 0 && RETRYABLE_STATUS.has(response.status)) {
+      await sleep(retryDelayMs(response, message));
+      return chatRequest(body, signal, attempt + 1);
+    }
+    throw new AiProviderError(message, response.status);
   }
   return response;
 }
@@ -189,7 +217,7 @@ function schemaRejected(error: unknown) {
   return (
     error instanceof AiProviderError &&
     (error.status === 400 || error.status === 422) &&
-    /response.?format|json.?schema|schema|structured/i.test(error.message)
+    /response.?format|json.?schema|schema|structured|generate json/i.test(error.message)
   );
 }
 
@@ -241,6 +269,13 @@ async function requestStructured<T>(
     {
       messages,
       temperature: 0.2,
+      // Reasoning models spend part of the completion budget on hidden tokens.
+      // Without headroom the JSON is truncated and the provider rejects it.
+      ...(config.kind === "groq" || config.kind === "openai"
+        ? { max_completion_tokens: STRUCTURED_MAX_TOKENS }
+        : {}),
+      // Keep Groq's reasoning short so the whole object fits comfortably.
+      ...(config.kind === "groq" ? { reasoning_effort: "low" } : {}),
       ...responseFormat,
     },
     args.signal,

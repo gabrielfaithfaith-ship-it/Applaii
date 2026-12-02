@@ -1,10 +1,14 @@
 import type { CvAnalysis, Finding, JdAnalysis, JdFinding, Recommendation } from "@/lib/anonymous/types";
+import { NO_EVIDENCE_SENTENCE } from "@/lib/ai/grounding";
+
+const quoted = (label: string, evidence: string) =>
+  evidence === NO_EVIDENCE_SENTENCE ? "" : `\n${label}: "${evidence}"`;
 
 const findingLines = (items: Finding[]) =>
   items.length
     ? items.map(
         (item, index) =>
-          `${index + 1}. ${item.title}\n${item.explanation}\nEvidence: "${item.evidence}"`,
+          `${index + 1}. ${item.title}\n${item.explanation}${quoted("Evidence", item.evidence)}`,
       )
     : ["No findings in this section."];
 
@@ -12,7 +16,7 @@ const recommendationLines = (items: Recommendation[]) =>
   items.length
     ? items.map(
         (item, index) =>
-          `${index + 1}. ${item.title} (${item.priority} priority)\n${item.action}\nBased on: "${item.evidence}"`,
+          `${index + 1}. ${item.title} (${item.priority} priority)\n${item.action}${quoted("Based on", item.evidence)}`,
       )
     : ["No recommendations in this section."];
 

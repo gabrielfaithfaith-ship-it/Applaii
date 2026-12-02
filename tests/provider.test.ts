@@ -257,6 +257,44 @@ describe("AI provider resolution", () => {
     expect(requests[1]?.body.response_format).toEqual({ type: "json_object" });
   });
 
+  it("retries once when a free tier answers 429", async () => {
+    process.env.GROQ_API_KEY = "gsk_test";
+    await load();
+
+    vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({
+        url: String(url),
+        headers: init?.headers as Record<string, string>,
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      });
+      if (requests.length === 1) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              error: { message: "Rate limit reached. Please try again in 0.05s." },
+            }),
+            { status: 429 },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }), {
+          status: 200,
+        }),
+      );
+    });
+
+    const result = await ai.structuredChat({
+      name: "probe",
+      schema,
+      parser,
+      messages: [{ role: "user", content: "hi" }],
+    });
+
+    expect(result.data).toEqual({ ok: true });
+    expect(requests).toHaveLength(2);
+  });
+
   it("drops response_format entirely when a provider rejects JSON mode too", async () => {
     process.env.CLOUDFLARE_API_TOKEN = "cf_test";
     process.env.CLOUDFLARE_ACCOUNT_ID = "abc123";

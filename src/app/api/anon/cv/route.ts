@@ -7,7 +7,7 @@ import {
 } from "@/lib/ai/schemas";
 import { cvAnalysisMessages } from "@/lib/ai/prompts";
 import { AiProviderError, PROMPT_VERSION, structuredChat } from "@/lib/ai/openai";
-import { groundedOnly } from "@/lib/ai/grounding";
+import { NO_EVIDENCE_SENTENCE, grounded, groundedOnly } from "@/lib/ai/grounding";
 import { addAnalysis, addDocument } from "@/lib/anonymous/actions";
 import {
   rejectCrossOrigin,
@@ -25,15 +25,22 @@ const MAX_TEXT_CHARS = 40_000;
 
 function groundedAnalysis(payload: CvAnalysisPayload, cvText: string): CvAnalysis {
   const findings = (items: CvAnalysisPayload["strengths"]) => groundedOnly(items, cvText);
+  // Notes about what a CV omits, and advice about what to do next, cannot quote
+  // the CV by definition. Keep them, but label the evidence honestly rather than
+  // silently deleting the most useful part of the report.
+  const advisory = <T extends { evidence: string }>(items: T[]): T[] =>
+    items.map((item) =>
+      grounded(cvText, item.evidence) ? item : { ...item, evidence: NO_EVIDENCE_SENTENCE },
+    );
   return {
     summary: payload.summary,
     strengths: findings(payload.strengths),
     weaknesses: findings(payload.weaknesses),
-    missingInformation: findings(payload.missingInformation),
+    missingInformation: advisory(payload.missingInformation),
     vagueDescriptions: findings(payload.vagueDescriptions),
     formatting: findings(payload.formatting),
     ats: findings(payload.ats),
-    recommendations: groundedOnly(payload.recommendations, cvText),
+    recommendations: advisory(payload.recommendations),
   };
 }
 

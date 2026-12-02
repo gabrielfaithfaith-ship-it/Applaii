@@ -9,7 +9,7 @@ import {
 import { resolveSession } from "@/lib/anonymous/session";
 import { consumeUsage, releaseUsage } from "@/lib/anonymous/usage";
 import { apiError } from "@/lib/api-response";
-import { groundedCoverLetter } from "@/lib/ai/grounding";
+import { verifiedGrounding } from "@/lib/ai/grounding";
 import { AiProviderError, PROMPT_VERSION, structuredChat } from "@/lib/ai/openai";
 import { coverLetterJsonSchema, coverLetterSchema } from "@/lib/ai/schemas";
 import { coverLetterMessages } from "@/lib/ai/prompts";
@@ -49,14 +49,12 @@ export async function POST(request: Request) {
         messages: coverLetterMessages(document.text, input.data.jobDescription),
         signal: request.signal,
       });
-      if (
-        !groundedCoverLetter(
-          document.text,
-          input.data.jobDescription,
-          generated.data.letter,
-          generated.data.grounding,
-        )
-      ) {
+      const verified = verifiedGrounding(
+        document.text,
+        input.data.jobDescription,
+        generated.data.grounding,
+      );
+      if (verified.length === 0) {
         if (attempt === 1) {
           throw new AiProviderError(
             "The generated letter could not be verified against the supplied CV. No unverified letter was saved.",
@@ -64,8 +62,11 @@ export async function POST(request: Request) {
         }
         continue;
       }
+      // Keep the letter; drop only the citations that do not appear verbatim in
+      // the CV or job description, so one paraphrased quote does not discard a
+      // usable letter.
       letter = generated.data.letter;
-      grounding = generated.data.grounding;
+      grounding = verified;
       model = generated.model;
       break;
     }

@@ -11,6 +11,16 @@ export function groundedOnly<T extends { evidence: string }>(items: T[], source:
   return items.filter((item) => grounded(source, item.evidence));
 }
 
+/** Keep only grounding entries whose quoted evidence really appears in the source. */
+export function verifiedGrounding(
+  cvText: string,
+  jobDescription: string,
+  grounding: Array<{ claim: string; evidence: string }>,
+) {
+  const source = `${cvText}\n${jobDescription}`;
+  return grounding.filter((item) => grounded(source, item.evidence));
+}
+
 export function groundedCoverLetter(
   cvText: string,
   jobDescription: string,

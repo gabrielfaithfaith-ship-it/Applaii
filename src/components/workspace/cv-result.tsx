@@ -7,6 +7,7 @@ import {
   type CvSectionKey,
 } from "@/lib/result-text";
 import type { CvAnalysis, Finding, Recommendation } from "@/lib/anonymous/types";
+import { NO_EVIDENCE_SENTENCE } from "@/lib/ai/grounding";
 
 const sectionOrder: CvSectionKey[] = [
   "strengths",
@@ -35,7 +36,8 @@ export function CvResult({ analysis }: { analysis: CvAnalysis }) {
         <div>
           <h3 className="text-lg font-medium">Your CV analysis</h3>
           <p className="mt-1 text-sm text-muted">
-            Every finding below includes the CV excerpt that supports it.
+            Sections that quote your CV use its exact wording. Missing information and
+            recommendations are advice, not quotes.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -90,9 +92,11 @@ function FindingList({
             ) : null}
           </div>
           <p className="pl-7 text-sm leading-relaxed text-muted">{item.explanation}</p>
-          <p className="pl-7 text-xs leading-relaxed text-muted">
-            Evidence: <span className="text-foreground">“{item.evidence}”</span>
-          </p>
+          {item.evidence !== NO_EVIDENCE_SENTENCE ? (
+            <p className="pl-7 text-xs leading-relaxed text-muted">
+              Evidence: <span className="text-foreground">“{item.evidence}”</span>
+            </p>
+          ) : null}
         </li>
       ))}
     </ol>
@@ -116,9 +120,11 @@ function RecommendationList({ items }: { items: Recommendation[] }) {
             </Badge>
           </div>
           <p className="pl-7 text-sm leading-relaxed text-muted">{item.action}</p>
-          <p className="pl-7 text-xs leading-relaxed text-muted">
-            Based on: <span className="text-foreground">“{item.evidence}”</span>
-          </p>
+          {item.evidence !== NO_EVIDENCE_SENTENCE ? (
+            <p className="pl-7 text-xs leading-relaxed text-muted">
+              Based on: <span className="text-foreground">“{item.evidence}”</span>
+            </p>
+          ) : null}
         </li>
       ))}
     </ol>
